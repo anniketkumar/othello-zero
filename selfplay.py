@@ -28,7 +28,7 @@ def play_game(game, mcts):
     return examples, examples[0][2]
 
 
-def _init_worker():
+def init_worker():
     torch.set_num_threads(1)
 
 
@@ -60,7 +60,7 @@ def generate(game, net, n_games, sims, sample_moves, seed, workers=4):
     if workers == 1:
         results = [_run(tasks[0])]
     else:
-        with mp.get_context("spawn").Pool(len(tasks), initializer=_init_worker) as pool:
+        with mp.get_context("spawn").Pool(len(tasks), initializer=init_worker) as pool:
             results = pool.map(_run, tasks)
     examples = [ex for r, _ in results for ex in r]
     firsts = [f for _, fs in results for f in fs]
