@@ -55,26 +55,29 @@ python play.py --game othello --size 6 --checkpoint results/othello6_s0/checkpoi
 ## Results
 
 Settings: 6x6 Othello, 50 iterations of 100 self-play games, 50 simulations per move,
-seed 0. Matches use 100 games per opponent, half as each colour, 50 simulations, no
-noise and the most visited move.
+seed 0. In matches the network uses 50 simulations, no noise and the most visited move.
+Each pair of games starts from the same 4 random moves, played once with each colour,
+so the games are varied. 100 games per opponent.
 
 | Opponent | Wins | Draws | Losses |
 |---|---|---|---|
 | random | 100 | 0 | 0 |
 | greedy | 100 | 0 | 0 |
-| heuristic | 100 | 0 | 0 |
+| heuristic (2-ply) | 98 | 0 | 2 |
+| heuristic (4-ply) | 86 | 4 | 10 |
+| MCTS with random playouts, 200 simulations, no network | 94 | 1 | 5 |
 
-The heuristic is a 2-ply alpha-beta search on corner, edge and mobility scores. The
-tic-tac-toe network draws every game against minimax and never loses to random.
+The heuristic is an alpha-beta search on corner, edge and mobility scores. The
+tic-tac-toe network draws every game against minimax and never loses to random. All
+Othello numbers come from a single training run (one seed).
 
-Without noise both sides play almost deterministically, so the 100 games contain many
-repeats and these scores are less conclusive than they look. Everything is from a
-single seed.
+The learning curve below comes from the evaluation that train.py runs every 5
+iterations, which starts every game from the initial position.
 
 ![Learning curve](figures/fig1_learning_curve.png)
 
-Search matters less than expected against this opponent: the final network's raw policy
-(no search) wins 90 of 100, and 10 simulations already win all 100.
+Search matters. Against the 4-ply heuristic the same network scores 61, 69, 83 and 94
+wins out of 100 with 0, 10, 50 and 200 simulations per move (0 means the raw policy).
 
 ![Search ablation](figures/fig2_search_ablation.png)
 

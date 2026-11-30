@@ -15,6 +15,8 @@ def test_figures_and_ablation(tmp_path):
     rows = evaluate.read_csv(out / "ablation.csv")
     assert [r["sims"] for r in rows] == ["0", "4"]
     assert all(sum(int(r[k]) for k in ("wins", "draws", "losses")) == 4 for r in rows)
+    rows = evaluate.read_csv(out / "strength.csv")
+    assert [r["opponent"] for r in rows] == ["random", "minimax"]
 
 
 def test_score():

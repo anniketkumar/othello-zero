@@ -1,7 +1,7 @@
 import numpy as np
 
 from games import Othello, TicTacToe
-from players import (greedy_player, heuristic_player, match, minimax_player,
+from players import (greedy_player, heuristic_player, match, minimax_player, random_opening, rollout_player,
                      play_game, random_player, square_weights)
 
 
@@ -102,3 +102,37 @@ def test_heuristic_beats_greedy():
     wins, draws, losses = match(g, heuristic_player(g, rng=rng), greedy_player(g, rng=rng), 100)
     print(f"heuristic vs greedy: {wins}-{draws}-{losses}")
     assert wins >= 70
+
+
+def test_random_opening_is_legal_and_reproducible():
+    g = Othello()
+    moves = random_opening(g, 4, np.random.default_rng(3))
+    assert len(moves) == 4
+    s = g.initial_state()
+    for a in moves:
+        assert a in g.legal_actions(s)
+        s = g.next_state(s, a)
+    assert moves == random_opening(g, 4, np.random.default_rng(3))
+
+
+def test_play_game_from_an_opening():
+    g = TicTacToe()
+    # after x0 o3 x1 it is the second player's turn: o plays 6, then x completes the top row
+    first = iter([2]).__next__
+    assert play_game(g, lambda s: first(), lambda s: 6, opening=[0, 3, 1]) == 1
+
+
+def test_match_with_openings_counts_every_game():
+    g = Othello()
+    rng = np.random.default_rng(0)
+    r = match(g, random_player(g, rng=rng), random_player(g, rng=rng), 10,
+              opening_plies=4, rng=rng)
+    assert sum(r) == 10
+
+
+def test_rollout_player_takes_a_win_and_blocks():
+    g = TicTacToe()
+    rng = np.random.default_rng(0)
+    play = rollout_player(g, sims=300, rng=rng)
+    x_wins = np.array([[1, 1, 0], [-1, -1, 0], [0, 0, 0]], dtype=np.int8)
+    assert play(x_wins) == 2

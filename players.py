@@ -4,6 +4,8 @@ A player is a callable that takes a state and returns one of its legal actions.
 """
 import numpy as np
 
+from mcts import MCTS
+
 WIN_SCORE = 10_000  # a finished game outweighs any positional score
 
 
@@ -107,10 +109,45 @@ def minimax_player(game, rng=None):
     return play
 
 
-def play_game(game, first, second):
-    """Play one game and return its result for the first player: 1, 0 or -1."""
+def rollout_player(game, sims=200, rng=None):
+    """Tree search with random playouts and no network (classic MCTS)."""
+    rng = rng or np.random.default_rng()
+
+    def playout(s):
+        """Result of a random game from s, for the player to move at s."""
+        mover_flips = 0
+        while not game.is_terminal(s):
+            s = game.next_state(s, int(rng.choice(game.legal_actions(s))))
+            mover_flips ^= 1
+        return -game.result(s) if mover_flips else game.result(s)
+
+    def uniform_net(s):
+        return np.zeros(game.action_size), float(playout(s))
+
+    mcts = MCTS(game, uniform_net, sims=sims, rng=rng)
+    return lambda s: mcts.choose(s)[0]
+
+
+def random_opening(game, plies, rng):
+    """A list of plies random moves from the start that has not ended the game."""
+    s, moves = game.initial_state(), []
+    for _ in range(plies):
+        if game.is_terminal(s):
+            break
+        moves.append(int(rng.choice(game.legal_actions(s))))
+        s = game.next_state(s, moves[-1])
+    return moves
+
+
+def play_game(game, first, second, opening=()):
+    """Play one game, starting with the given moves, and return its result for the
+    first player: 1, 0 or -1. The opening moves are made by whoever is due to move.
+    """
     players = (first, second)
     s, turn = game.initial_state(), 0
+    for a in opening:
+        s = game.next_state(s, a)
+        turn ^= 1
     while not game.is_terminal(s):
         s = game.next_state(s, players[turn](s))
         turn ^= 1
@@ -118,13 +155,19 @@ def play_game(game, first, second):
     return result if turn == 0 else -result
 
 
-def match(game, a, b, n_games):
+def match(game, a, b, n_games, opening_plies=0, rng=None):
     """Player a against b, moving first in every other game.
 
+    With opening_plies > 0 each pair of games starts from the same random opening,
+    once with each colour, which keeps the games varied but fair.
     Returns (wins, draws, losses) for a.
     """
+    rng = rng or np.random.default_rng()
     tally = [0, 0, 0]
     for i in range(n_games):
-        r = play_game(game, a, b) if i % 2 == 0 else -play_game(game, b, a)
+        if i % 2 == 0:
+            opening = random_opening(game, opening_plies, rng)
+        r = (play_game(game, a, b, opening) if i % 2 == 0
+             else -play_game(game, b, a, opening))
         tally[1 - r] += 1
     return tuple(tally)

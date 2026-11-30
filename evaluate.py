@@ -1,9 +1,10 @@
-"""Evaluation of a training run: learning curve, search ablation and white's edge.
+"""Evaluation of a training run: learning curve, search ablation, strength against
+every baseline and white's edge.
 
     python evaluate.py --game othello --size 6 --out-dir results/othello6_s0
 
 Reads log.csv and eval.csv written by train.py, plays the final checkpoint against a
-baseline with different search budgets, and saves three figures.
+baselines (from varied openings), and saves three figures and CSV tables.
 """
 import argparse
 import csv
@@ -19,7 +20,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from mcts import mcts_player  # noqa: E402
 from net import Net, policy_value  # noqa: E402
-from players import match  # noqa: E402
+from players import heuristic_player, match, rollout_player  # noqa: E402
 from selfplay import init_worker  # noqa: E402
 from train import OPPONENTS, make_game  # noqa: E402
 
@@ -36,22 +37,35 @@ def score(wins, draws, losses):
     return 100 * (wins + draws / 2) / (wins + draws + losses)
 
 
+# baselines beyond the ones train.py reports on: deeper search, and search without a network
+EXTRA_OPPONENTS = {
+    "othello": {"heuristic4": lambda g, rng: heuristic_player(g, depth=4, rng=rng),
+                "rollout": lambda g, rng: rollout_player(g, sims=200, rng=rng)},
+}
+
+
+def opponents(game):
+    name = type(game).__name__.lower()
+    return {**OPPONENTS[name], **EXTRA_OPPONENTS.get(name, {})}
+
+
 def _play(task):
-    """One search budget of the ablation: returns (wins, draws, losses)."""
-    game, ckpt, opponent, sims, n_games, seed = task
+    """One pairing of the final network against a baseline: (wins, draws, losses)."""
+    game, ckpt, opponent, sims, n_games, opening_plies, seed = task
     net = Net(game)
     net.load_state_dict(torch.load(ckpt)["net"])
     rng = np.random.default_rng(seed)
     me = mcts_player(game, policy_value(game, net), sims=sims, rng=rng)
-    return match(game, me, OPPONENTS[type(game).__name__.lower()][opponent](game, rng=rng),
-                 n_games)
+    return match(game, me, opponents(game)[opponent](game, rng=rng), n_games,
+                 opening_plies, rng)
 
 
-def search_ablation(game, ckpt, opponent, n_games, workers, seed):
-    """Final network against a baseline with each search budget in SIMS."""
-    tasks = [(game, ckpt, opponent, s, n_games, [seed, s]) for s in SIMS]
+def run_pairings(game, ckpt, pairings, n_games, opening_plies, workers, seed):
+    """pairings: list of (opponent, simulations). Returns the results in the same order."""
+    tasks = [(game, ckpt, opp, sims, n_games, opening_plies, [seed, i])
+             for i, (opp, sims) in enumerate(pairings)]
     with mp.get_context("spawn").Pool(min(workers, len(tasks)), initializer=init_worker) as pool:
-        return dict(zip(SIMS, pool.map(_play, tasks)))
+        return pool.map(_play, tasks)
 
 
 def plot_learning_curve(rows, path):
@@ -99,6 +113,8 @@ def main(argv=None):
     p.add_argument("--fig-dir", type=Path, default=Path("figures"))
     p.add_argument("--opponent", default="heuristic", help="baseline for the search ablation")
     p.add_argument("--games", type=int, default=100)
+    p.add_argument("--opening-plies", type=int, default=4,
+                   help="random moves at the start of each pair of games (0 for none)")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args(argv)
@@ -108,14 +124,25 @@ def main(argv=None):
     plot_learning_curve(read_csv(args.out_dir / "eval.csv", ["iter", "opponent", "wins", "draws", "losses"]), args.fig_dir / "fig1_learning_curve.png")
     plot_white(read_csv(args.out_dir / "log.csv"), args.fig_dir / "fig3_white_win_rate.png")
 
-    results = search_ablation(game, args.out_dir / "checkpoint.pt", args.opponent,
-                              args.games, args.workers, args.seed)
+    ckpt = args.out_dir / "checkpoint.pt"
+    results = dict(zip(SIMS, run_pairings(game, ckpt, [(args.opponent, n) for n in SIMS],
+                                          args.games, args.opening_plies, args.workers, args.seed)))
     with open(args.out_dir / "ablation.csv", "w") as f:
         f.write("sims,wins,draws,losses\n")
         for sims, (w, d, l) in results.items():
             print(f"{sims:>4} sims vs {args.opponent}: {w}W {d}D {l}L")
             f.write(f"{sims},{w},{d},{l}\n")
     plot_ablation(results, args.opponent, args.fig_dir / "fig2_search_ablation.png")
+
+    # final network (50 simulations) against every baseline
+    names = list(opponents(game))
+    table = run_pairings(game, ckpt, [(name, 50) for name in names], args.games,
+                         args.opening_plies, args.workers, args.seed + 1)
+    with open(args.out_dir / "strength.csv", "w") as f:
+        f.write("opponent,wins,draws,losses\n")
+        for name, (w, d, l) in zip(names, table):
+            print(f"vs {name}: {w}W {d}D {l}L")
+            f.write(f"{name},{w},{d},{l}\n")
 
 
 if __name__ == "__main__":
