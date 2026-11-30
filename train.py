@@ -132,6 +132,8 @@ def parse_args(argv=None):
     p.add_argument("--games", type=int, help="self-play games per iteration")
     p.add_argument("--sims", type=int, help="MCTS simulations per move")
     p.add_argument("--steps", type=int, default=STEPS, help="gradient steps per iteration")
+    p.add_argument("--noise-frac", type=float, default=0.25,
+                   help="weight of Dirichlet noise in the root priors during self-play")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--eval-every", type=int, default=5)
@@ -171,7 +173,8 @@ def main(argv=None):
         t0 = time.time()
         # seeds depend on the iteration, so a resumed run continues the same stream
         planes, pi, z, firsts = generate(game, net, args.games, args.sims,
-                                         args.sample_moves, [args.seed, it], args.workers)
+                                         args.sample_moves, [args.seed, it], args.workers,
+                                         args.noise_frac)
         buffer.add(planes, pi, z)
         policy_loss, value_loss = train_steps(net, opt, buffer, args.steps,
                                               np.random.default_rng([args.seed, it, 1]))

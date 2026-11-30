@@ -1,11 +1,15 @@
-"""Splitting a fixed self-play budget: simulations per move against games per iteration.
+"""Two self-play ablations on 6x6 Othello, each with 3 seeds.
 
-Every configuration plays about the same number of simulations per iteration
-(simulations x games = 5000) and takes the same number of gradient steps.
+budget: how to split a fixed amount of self-play (simulations x games = 5000 per
+        iteration) between simulations per move and games per iteration.
+noise:  how much Dirichlet noise to mix into the root priors during self-play, at
+        50 simulations x 100 games.
 
-    python ablation.py train --root results/ablation --iters 30
-    python ablation.py score --root results/ablation
-    python ablation.py plot  --root results/ablation
+Every run takes the same number of gradient steps per iteration.
+
+    python ablation.py train --experiment budget --iters 30
+    python ablation.py score --experiment budget
+    python ablation.py plot  --experiment budget
 """
 import argparse
 import csv
@@ -23,32 +27,61 @@ import train  # noqa: E402
 from games import Othello  # noqa: E402
 from selfplay import init_worker  # noqa: E402
 
-CONFIGS = {"25x200": (25, 200), "50x100": (50, 100), "100x50": (100, 50)}  # (sims, games)
+# configuration name -> (simulations, games per iteration, root noise weight)
+EXPERIMENTS = {
+    "budget": {
+        "25x200": (25, 200, 0.25), "50x100": (50, 100, 0.25), "100x50": (100, 50, 0.25)},
+    "noise": {
+        "noise0.0": (50, 100, 0.0), "noise0.25": (50, 100, 0.25), "noise0.5": (50, 100, 0.5)},
+}
+# how the plots name an experiment: legend title, title, x label, figure file prefixes
+LABELS = {
+    "budget": ("simulations x games per iteration",
+               "Splitting a fixed self-play budget (simulations during training)",
+               "simulations x games per iteration", ("fig4_budget_split", "fig5_budget_split")),
+    "noise": ("root noise weight",
+              "Root noise during self-play (50 simulations x 100 games)",
+              "root noise weight in self-play", ("fig6_root_noise", "fig7_root_noise")),
+}
+ROOTS = {"budget": Path("results/ablation"), "noise": Path("results/noise")}
 SEEDS = (0, 1, 2)
 FIELDS = ["config", "seed", "iter", "opponent", "games", "wins", "draws", "losses"]
-COLORS = {"25x200": "tab:blue", "50x100": "tab:orange", "100x50": "tab:green"}
+PALETTE = ["tab:blue", "tab:orange", "tab:green"]
+
+
+def colors(configs):
+    return dict(zip(configs, PALETTE))
+
+
+def display(experiment, config):
+    """Legend text for a configuration."""
+    if experiment == "budget":
+        sims, games, _ = EXPERIMENTS[experiment][config]
+        return f"{sims} sims x {games} games"
+    return f"noise {EXPERIMENTS[experiment][config][2]}"
 
 
 def run_dir(root, config, seed):
     return root / config / f"seed{seed}"
 
 
-def train_all(root, iters, workers, steps=train.STEPS):
+def train_all(experiment, iters, workers, steps=train.STEPS, root=None):
     """Train every configuration for every seed, seed by seed. Safe to rerun: it resumes."""
+    root = root or ROOTS[experiment]
     for seed in SEEDS:
-        for config, (sims, games) in CONFIGS.items():
+        for config, (sims, games, noise) in EXPERIMENTS[experiment].items():
             train.main(["--game", "othello", "--size", "6", "--iters", str(iters),
-                        "--games", str(games), "--sims", str(sims), "--seed", str(seed),
-                        "--workers", str(workers), "--steps", str(steps), "--keep-every", "5",
-                        "--eval-every", "1000000", "--resume",
+                        "--games", str(games), "--sims", str(sims), "--noise-frac", str(noise),
+                        "--seed", str(seed), "--workers", str(workers), "--steps", str(steps),
+                        "--keep-every", "5", "--eval-every", "1000000", "--resume",
                         "--out-dir", str(run_dir(root, config, seed))])
 
 
-def score_tasks(root, done):
+def score_tasks(root, configs, done):
     """Snapshots still to score: all of them against the 4-ply heuristic, and the last
     one of each run against it again with more games and against the rollout player."""
     tasks = []
-    for config in CONFIGS:
+    for config in configs:
         for seed in SEEDS:
             snaps = sorted((run_dir(root, config, seed) / "snapshots").glob("iter_*.pt"))
             for i, path in enumerate(snaps):
@@ -69,13 +102,14 @@ def score(task):
                 wins=w, draws=d, losses=l)
 
 
-def score_all(root, workers):
+def score_all(experiment, workers, root=None):
     """Score snapshots on the fixed opening set, appending each result as it finishes."""
+    root = root or ROOTS[experiment]
     path = root / "scores.csv"
     rows = evaluate.read_csv(path) if path.exists() else []
     done = {(r["config"], int(r["seed"]), int(r["iter"]), r["opponent"], int(r["games"]))
             for r in rows}
-    tasks = score_tasks(root, done)
+    tasks = score_tasks(root, EXPERIMENTS[experiment], done)
     print(f"{len(tasks)} pairings to score")
     new = not path.exists()
     with open(path, "a", newline="") as f, \
@@ -94,13 +128,17 @@ def points(row):
     return evaluate.score(int(row["wins"]), int(row["draws"]), int(row["losses"]))
 
 
-def plot_all(root, fig_dir):
+def plot_all(experiment, fig_dir, root=None):
+    root = root or ROOTS[experiment]
+    configs = EXPERIMENTS[experiment]
+    legend_title, title, xlabel, (curves_name, final_name) = LABELS[experiment]
+    palette = colors(configs)
     rows = evaluate.read_csv(root / "scores.csv")
     fig_dir.mkdir(exist_ok=True)
 
     # learning curves: every seed as a thin line, the mean over seeds in bold
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for config, color in COLORS.items():
+    for config, color in palette.items():
         curves = {}
         for r in rows:
             if r["config"] == config and r["opponent"] == "heuristic4" and r["games"] == "100":
@@ -109,13 +147,12 @@ def plot_all(root, fig_dir):
             ax.plot(*zip(*sorted(curve.items())), color=color, alpha=0.3, linewidth=1)
         common = sorted(set.intersection(*(set(c) for c in curves.values())))
         ax.plot(common, [np.mean([c[i] for c in curves.values()]) for i in common],
-                color=color, marker="o", label=f"{config.replace('x', ' sims x ')} games")
+                color=color, marker="o", label=display(experiment, config))
     ax.set(xlabel="training iteration", ylabel="score against 4-ply heuristic (%)",
-           ylim=(0, 100),
-           title="Splitting a fixed self-play budget (simulations during training)")
-    ax.legend(title="simulations x games per iteration")
+           ylim=(0, 100), title=title)
+    ax.legend(title=legend_title)
     fig.tight_layout()
-    fig.savefig(fig_dir / "fig4_budget_split_curves.png", dpi=150)
+    fig.savefig(fig_dir / f"{curves_name}_curves.png", dpi=150)
 
     # final strength: every seed as a dot, the mean as a bar
     final = {}
@@ -123,24 +160,23 @@ def plot_all(root, fig_dir):
         if r["opponent"] == "heuristic4" and r["games"] == "200":
             final.setdefault(r["config"], {})[int(r["seed"])] = points(r)
     fig, ax = plt.subplots(figsize=(6, 4.5))
-    for x, (config, color) in enumerate(COLORS.items()):
+    for x, (config, color) in enumerate(palette.items()):
         scores = list(final.get(config, {}).values())
         ax.bar(x, np.mean(scores), color=color, alpha=0.4)
         ax.scatter([x] * len(scores), scores, color=color, zorder=3)
-    ax.set_xticks(range(len(COLORS)), list(COLORS))
-    ax.set(xlabel="simulations x games per iteration", ylim=(0, 100),
-           ylabel="final score against 4-ply heuristic (%)",
-           title="Final strength by budget split (dots = seeds)")
+    ax.set_xticks(range(len(palette)), [display(experiment, c) for c in palette])
+    ax.set(xlabel=xlabel, ylim=(0, 100), ylabel="final score against 4-ply heuristic (%)",
+           title="Final strength (dots = seeds)")
     fig.tight_layout()
-    fig.savefig(fig_dir / "fig5_budget_split_final.png", dpi=150)
+    fig.savefig(fig_dir / f"{final_name}_final.png", dpi=150)
 
-    summary(root, rows)
+    summary(root, configs, rows)
 
 
-def summary(root, rows):
+def summary(root, configs, rows):
     """One line per configuration: time per iteration and the final scores of each seed."""
     out = []
-    for config in CONFIGS:
+    for config in configs:
         minutes = [float(r["minutes"]) for seed in SEEDS
                    for r in evaluate.read_csv(run_dir(root, config, seed) / "log.csv")]
         row = {"config": config, "minutes_per_iter": f"{np.mean(minutes):.2f}"}
@@ -162,18 +198,18 @@ def summary(root, rows):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("command", choices=["train", "score", "plot"])
-    p.add_argument("--root", type=Path, default=Path("results/ablation"))
+    p.add_argument("--experiment", choices=list(EXPERIMENTS), required=True)
     p.add_argument("--iters", type=int, default=30)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--steps", type=int, default=train.STEPS)
     p.add_argument("--fig-dir", type=Path, default=Path("figures"))
     args = p.parse_args(argv)
     if args.command == "train":
-        train_all(args.root, args.iters, args.workers, args.steps)
+        train_all(args.experiment, args.iters, args.workers, args.steps)
     elif args.command == "score":
-        score_all(args.root, args.workers)
+        score_all(args.experiment, args.workers)
     else:
-        plot_all(args.root, args.fig_dir)
+        plot_all(args.experiment, args.fig_dir)
 
 
 if __name__ == "__main__":

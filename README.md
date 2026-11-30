@@ -122,3 +122,26 @@ of search itself. They are also short (30 iterations), and the openings are shar
 every pairing, so the seed ranges are probably a little optimistic.
 
 ![Learning curves by budget split](figures/fig4_budget_split_curves.png)
+
+## Root noise in self-play
+
+Same setup (50 simulations x 100 games, 30 iterations, 3 seeds, same metric and rule),
+varying the weight of the Dirichlet noise mixed into the root priors during self-play
+(concentration 1.0). With noise off, the first 8 moves are still sampled in proportion to
+visit counts. The 0.25 runs are the 50 x 100 runs from the previous section.
+
+| Noise weight | Final score, one value per seed | Mean | Seed range | Minutes per iteration |
+|---|---|---|---|---|
+| 0.0 (off) | 85.0, 78.5, 81.2 | 81.6 | 6.5 | 0.76 |
+| 0.25 | 86.0, 88.8, 85.5 | 86.8 | 3.2 | 0.91 |
+| 0.5 | 83.2, 85.0, 84.5 | 84.2 | 1.8 | 0.78 |
+
+No gap is larger than the seed ranges (the largest, off against 0.25, is 5.2 against a range
+of 6.5), so these runs do not show that the noise setting matters. If anything, noise off
+is the weakest and 0.25 the strongest, but that is within the spread. The 0.25 runs were
+timed at a different time from the others, so the minutes column should not be compared
+across rows. Against the rollout player the means are 87.3, 88.5 and 90.5, again inside
+the seed ranges.
+
+![Final strength by noise weight](figures/fig7_root_noise_final.png)
+![Learning curves by noise weight](figures/fig6_root_noise_curves.png)

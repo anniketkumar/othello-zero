@@ -33,11 +33,11 @@ def init_worker():
 
 
 def _run(task):
-    game, weights, n_games, sims, sample_moves, seed = task
+    game, weights, n_games, sims, sample_moves, noise_frac, seed = task
     net = Net(game)
     net.load_state_dict(weights)
     mcts = MCTS(game, policy_value(game, net), sims=sims, sample_moves=sample_moves,
-                rng=np.random.default_rng(seed))
+                noise_frac=noise_frac, rng=np.random.default_rng(seed))
     examples, firsts = [], []
     for _ in range(n_games):
         ex, first = play_game(game, mcts)
@@ -46,7 +46,7 @@ def _run(task):
     return examples, firsts
 
 
-def generate(game, net, n_games, sims, sample_moves, seed, workers=4):
+def generate(game, net, n_games, sims, sample_moves, seed, workers=4, noise_frac=0.25):
     """Self-play n_games with the current network.
 
     Returns arrays (planes, pi, z) over all positions and the first player's result
@@ -55,7 +55,7 @@ def generate(game, net, n_games, sims, sample_moves, seed, workers=4):
     counts = [n_games // workers + (i < n_games % workers) for i in range(workers)]
     seeds = np.random.SeedSequence(seed).spawn(workers)
     weights = {k: v.detach().cpu() for k, v in net.state_dict().items()}
-    tasks = [(game, weights, c, sims, sample_moves, sd)
+    tasks = [(game, weights, c, sims, sample_moves, noise_frac, sd)
              for c, sd in zip(counts, seeds) if c]
     if workers == 1:
         results = [_run(tasks[0])]

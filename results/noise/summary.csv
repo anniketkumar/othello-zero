@@ -1,0 +1,4 @@
+config,minutes_per_iter,heuristic4_seeds,heuristic4_mean,heuristic4_range,rollout_seeds,rollout_mean,rollout_range
+noise0.0,0.76,85.0 78.5 81.2,81.6,6.5,91.0 84.5 86.5,87.3,6.5
+noise0.25,0.91,86.0 88.8 85.5,86.8,3.2,83.0 89.5 93.0,88.5,10.0
+noise0.5,0.78,83.2 85.0 84.5,84.2,1.8,84.5 94.5 92.5,90.5,10.0
