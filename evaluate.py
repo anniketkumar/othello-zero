@@ -25,6 +25,7 @@ from selfplay import init_worker  # noqa: E402
 from train import OPPONENTS, make_game  # noqa: E402
 
 SIMS = (0, 10, 50, 200)
+OPENING_SEED = 1234  # the same set of random openings for every pairing
 
 
 def read_csv(path, fieldnames=None):
@@ -49,7 +50,7 @@ def opponents(game):
     return {**OPPONENTS[name], **EXTRA_OPPONENTS.get(name, {})}
 
 
-def _play(task):
+def play_pairing(task):
     """One pairing of the final network against a baseline: (wins, draws, losses)."""
     game, ckpt, opponent, sims, n_games, opening_plies, seed = task
     net = Net(game)
@@ -57,7 +58,7 @@ def _play(task):
     rng = np.random.default_rng(seed)
     me = mcts_player(game, policy_value(game, net), sims=sims, rng=rng)
     return match(game, me, opponents(game)[opponent](game, rng=rng), n_games,
-                 opening_plies, rng)
+                 opening_plies, np.random.default_rng(OPENING_SEED))
 
 
 def run_pairings(game, ckpt, pairings, n_games, opening_plies, workers, seed):
@@ -65,7 +66,7 @@ def run_pairings(game, ckpt, pairings, n_games, opening_plies, workers, seed):
     tasks = [(game, ckpt, opp, sims, n_games, opening_plies, [seed, i])
              for i, (opp, sims) in enumerate(pairings)]
     with mp.get_context("spawn").Pool(min(workers, len(tasks)), initializer=init_worker) as pool:
-        return pool.map(_play, tasks)
+        return pool.map(play_pairing, tasks)
 
 
 def plot_learning_curve(rows, path):

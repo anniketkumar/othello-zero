@@ -84,3 +84,41 @@ wins out of 100 with 0, 10, 50 and 200 simulations per move (0 means the raw pol
 The second player's win rate in self-play hovers around 50% (0.54 at the end).
 
 ![Second player win rate](figures/fig3_white_win_rate.png)
+
+## Splitting a fixed self-play budget
+
+How should a fixed amount of self-play be split between simulations per move and games
+per iteration? Each configuration spends simulations x games = 5000 per iteration and
+takes the same 1000 gradient steps, so the larger the number of games, the more
+training positions per iteration (about 6500, 3300 and 1600) and the fewer times each is
+reused. Everything else matches the main run (6x6, replay buffer of the last 20
+iterations). Each configuration was trained for 30 iterations with 3 seeds (0, 1, 2).
+This varies the simulations used during self-play, unlike the search figure above,
+which varies the simulations used when playing a match.
+
+Main metric: the final network's score (a win is 1, a draw 0.5) against the 4-ply
+heuristic over 200 games from a fixed set of openings. A difference is only counted as
+real if the gap between two means is larger than the range between seeds.
+
+| Simulations x games | Final score, one value per seed | Mean | Seed range | Minutes per iteration |
+|---|---|---|---|---|
+| 25 x 200 | 86.2, 85.5, 83.5 | 85.1 | 2.8 | 1.07 |
+| 50 x 100 | 86.0, 88.8, 85.5 | 86.8 | 3.2 | 0.91 |
+| 100 x 50 | 78.8, 80.2, 80.0 | 79.7 | 1.5 | 0.89 |
+
+100 x 50 is clearly worse: its gap to either of the others (5 to 7 points) is larger
+than any seed range. 25 x 200 and 50 x 100 cannot be told apart (a gap of 1.7). Against
+the rollout player (100 games each) the means are 89.8, 88.5 and 85.3 with seed ranges up
+to 10 points, so nothing separates the configurations there.
+
+![Final strength by budget split](figures/fig5_budget_split_final.png)
+
+Early in training the order is the same: after 5 iterations 25 x 200 scores about 61,
+50 x 100 about 54 and 100 x 50 about 43. 100 x 50 does not close the gap by iteration 30.
+With only 1600 new positions per iteration and the same number of gradient steps, it
+reuses each position far more often, so more simulations per move may be buying cleaner
+targets at the cost of too little data. These runs cannot separate that from the effect
+of search itself. They are also short (30 iterations), and the openings are shared by
+every pairing, so the seed ranges are probably a little optimistic.
+
+![Learning curves by budget split](figures/fig4_budget_split_curves.png)

@@ -1,0 +1,4 @@
+config,minutes_per_iter,heuristic4_seeds,heuristic4_mean,heuristic4_range,rollout_seeds,rollout_mean,rollout_range
+25x200,1.07,86.2 85.5 83.5,85.1,2.8,91.0 89.0 89.5,89.8,2.0
+50x100,0.91,86.0 88.8 85.5,86.8,3.2,83.0 89.5 93.0,88.5,10.0
+100x50,0.89,78.8 80.2 80.0,79.7,1.5,87.0 81.5 87.5,85.3,6.0

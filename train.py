@@ -135,6 +135,8 @@ def parse_args(argv=None):
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--eval-every", type=int, default=5)
+    p.add_argument("--keep-every", type=int, default=0,
+                   help="also keep a copy of the network every N iterations (0 = never)")
     p.add_argument("--eval-games", type=int, default=100)
     p.add_argument("--eval-sims", type=int, default=50)
     p.add_argument("--out-dir", type=Path, required=True)
@@ -178,6 +180,11 @@ def main(argv=None):
                          white_win_rate=f"{(firsts == -1).mean():.3f}",
                          minutes=f"{(time.time() - t0) / 60:.2f}"))
         print(" ".join(f"{k}={v}" for k, v in rows[-1].items()), flush=True)
+
+        if args.keep_every and it % args.keep_every == 0:
+            (args.out_dir / "snapshots").mkdir(exist_ok=True)
+            torch.save({"net": net.state_dict(), "iter": it},
+                       args.out_dir / "snapshots" / f"iter_{it:03d}.pt")
 
         if it % args.eval_every == 0:
             results = evaluate(game, net, args.eval_sims, args.eval_games,
