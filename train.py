@@ -132,6 +132,8 @@ def parse_args(argv=None):
     p.add_argument("--games", type=int, help="self-play games per iteration")
     p.add_argument("--sims", type=int, help="MCTS simulations per move")
     p.add_argument("--steps", type=int, default=STEPS, help="gradient steps per iteration")
+    p.add_argument("--sample-moves", type=int,
+                   help="moves sampled from visit counts before playing the most visited")
     p.add_argument("--noise-frac", type=float, default=0.25,
                    help="weight of Dirichlet noise in the root priors during self-play")
     p.add_argument("--workers", type=int, default=4)

@@ -5,11 +5,13 @@ A small convolutional network is trained from scratch, with no human games, on t
 positions produced by Monte Carlo tree search playing against itself. Everything runs
 on a CPU with PyTorch and NumPy.
 
-## Setup
+## Quick start
 
 ```
 pip install -r requirements.txt
 python -m pytest
+python train.py --game tictactoe --out-dir results/ttt_s0   # about 3 minutes
+python play.py --game tictactoe --checkpoint results/ttt_s0/checkpoint.pt
 ```
 
 ## Usage
@@ -51,6 +53,8 @@ python play.py --game othello --size 6 --checkpoint results/othello6_s0/checkpoi
 | `players.py` | baselines: random, greedy, heuristic, minimax |
 | `evaluate.py` | match results and figures |
 | `play.py` | terminal play against a checkpoint |
+| `ablation.py` | the self-play budget and root noise experiments |
+| `exact.py` | exact solution of 4x4 Othello and comparison with a network |
 
 ## Results
 
@@ -145,3 +149,39 @@ the seed ranges.
 
 ![Final strength by noise weight](figures/fig7_root_noise_final.png)
 ![Learning curves by noise weight](figures/fig6_root_noise_curves.png)
+
+## Comparison with exact play on 4x4
+
+A 4x4 board is small enough to search completely: 58,533 positions, solved in seconds,
+and the first player loses with perfect play. `exact.py` uses this to judge every move of
+a trained network. A move is optimal if it keeps the best result the player to move can
+force. The score is the share of optimal moves over 1,000 positions sampled from the
+7,912 where some move gives up the best result (positions reachable by any legal play,
+not only by good play). Networks were trained for 30 iterations of 100 games (50
+simulations, 3 seeds).
+
+| Network | After 5 iterations | After 30 iterations (one value per seed) |
+|---|---|---|
+| with 50 simulations | 97.8 to 98.4% | 97.9, 98.4, 97.3% |
+| raw policy only | 59.0 to 61.6% | 62.0, 66.8, 63.7% |
+
+Against a player that picks randomly among optimal moves, every saved network wins all 50
+games as the second player and loses all 50 as the first, which is what perfect play
+gives. Most of the accuracy comes from the search: with 50 simulations the search
+covers a large part of a 4x4 game by itself, so the search-based figure says little about
+what the network has learned, and the raw policy figure (about 60 to 67%, flat from the
+first saved network) says more. The raw policy does not improve between iterations 5 and
+30.
+
+![Optimal move rate on 4x4 Othello](figures/fig8_exact_4x4.png)
+
+## Limitations
+
+- Othello results are from 30 to 50 iterations on a CPU, with one training run for the
+  main results and three seeds for the two comparisons. Differences smaller than the seed
+  range should not be read as real.
+- The opponents are simple. The strongest are a 4-ply positional heuristic and a plain
+  MCTS player, so scores near 100% against the weaker ones say little about absolute
+  strength.
+- Boards larger than 6x6, longer training, other network sizes and a gated update rule
+  (keeping a new network only if it beats the old one) have not been tried.
