@@ -5,6 +5,9 @@ A small convolutional network is trained from scratch, with no human games, on t
 positions produced by Monte Carlo tree search playing against itself. Everything runs
 on a CPU with PyTorch and NumPy.
 
+This project was built with the help of an AI coding assistant (Claude, by Anthropic);
+the author directed and reviewed the work.
+
 ## Quick start
 
 ```
